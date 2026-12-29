@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>深圳中考英语听说提问智能评分系统</title>
+<style>
+:root{--blue:#2457d6;--ink:#18233b;--muted:#68758d;--line:#e5eaf2;--bg:#f4f7fc;--green:#13845b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink)}
+header{background:linear-gradient(120deg,#173b9a,#3976ed);color:white;padding:24px max(20px,calc((100% - 1100px)/2))}
+header h1{margin:0 0 7px;font-size:23px}header p{margin:0;opacity:.88;font-size:14px}
+main{max-width:1100px;margin:22px auto;padding:0 16px;display:grid;grid-template-columns:300px 1fr;gap:18px}
+.card{background:white;border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:0 4px 18px #243b6310}
+h2{font-size:17px;margin:0 0 14px}label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid #d9e0eb;border-radius:9px;font:inherit;background:white;color:var(--ink)}
+button{border:0;border-radius:9px;padding:11px 14px;font-weight:650;cursor:pointer;background:var(--blue);color:white}
+button.secondary{background:#edf2ff;color:var(--blue)}button.dark{background:#27364f}button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.small{font-size:12px;color:var(--muted);line-height:1.55}.student-list{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.student{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.student.active{border-color:var(--blue);background:#f1f5ff}.pill{font-size:11px;background:#eef2f8;color:#59677d;padding:4px 7px;border-radius:20px}
+.prompt{font-size:20px;line-height:1.5;font-weight:650;margin:12px 0 6px}
+.meta{color:var(--muted);font-size:13px}.rec{background:#fff2f0;color:#c33b2f}.rec.live{background:#c9362a;color:white}
+.transcript{min-height:88px;background:#f7f9fd;border:1px solid var(--line);padding:12px;border-radius:10px;line-height:1.55}
+.scoregrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.score{border:1px solid var(--line);padding:12px 8px;text-align:center;border-radius:10px;cursor:pointer}.score b{display:block;font-size:19px}.score.selected{border:2px solid var(--blue);background:#f1f5ff}
+.stats{display:flex;gap:10px;margin:12px 0}.stat{flex:1;background:#f5f7fb;border-radius:10px;padding:10px}.stat b{font-size:21px;display:block}
+footer{max-width:1100px;margin:0 auto 28px;padding:0 16px}
+@media(max-width:760px){main{grid-template-columns:1fr}.scoregrid{grid-template-columns:repeat(2,1fr)}header h1{font-size:20px}}
+</style></head>
+<body>
+<header><h1>深圳中考英语听说 · 提问专项智能评分</h1><p>教师操作模式｜点击开始录音，点击结束｜逐题评分与学生训练记录</p></header>
+<main>
+<aside class="card">
+<h2>学生管理</h2>
+<label>添加学生姓名</label><div class="row"><input id="newStudent" placeholder="输入学生姓名"><button onclick="addStudent()">添加</button></div>
+<div class="student-list" id="students"></div>
+<div class="stats"><div class="stat"><span class="small">本次得分</span><b id="total">0</b><span class="small">/ 24 分</span></div><div class="stat"><span class="small">已评分</span><b id="done">0</b><span class="small">/ 16 题</span></div></div>
+<button class="secondary" style="width:100%" onclick="exportCSV()">导出成绩 CSV</button>
+<p class="small">本演示版数据保存在当前浏览器中。清理浏览器数据或更换设备不会自动同步。</p>
+</aside>
+<section class="card">
+<div class="row"><div><h2>练习题目</h2><div class="meta">选择单元和题目，学生看题后作答</div></div><div><select id="unit" onchange="renderQuestion()"></select></div><div><select id="question" onchange="renderQuestion()"></select></div></div>
+<div class="meta" id="qmeta"></div><div class="prompt" id="prompt"></div>
+<div class="row" style="margin:14px 0"><button id="start" class="rec" onclick="startRec()">● 开始录音</button><button id="stop" class="dark" onclick="stopRec()" disabled>结束录音</button><button class="secondary" onclick="playRec()">播放录音</button></div>
+<div class="small" id="recstatus">请允许浏览器使用麦克风。语音识别能力取决于浏览器支持情况。</div>
+<label>语音识别文字（可手动修正）</label><textarea id="transcript" class="transcript" placeholder="学生回答后，识别文字会显示在这里；也可以手动输入。"></textarea>
+<label>评分结果（请教师核对后确认）</label>
+<div class="scoregrid" id="scores">
+<div class="score" data-score="1.5" onclick="chooseScore(1.5)"><b>1.5</b><span class="small">表达正确</span></div>
+<div class="score" data-score="1" onclick="chooseScore(1)"><b>1.0</b><span class="small">小错误</span></div>
+<div class="score" data-score="0.5" onclick="chooseScore(.5)"><b>0.5</b><span class="small">谓语动词错误</span></div>
+<div class="score" data-score="0" onclick="chooseScore(0)"><b>0</b><span class="small">疑问词错误</span></div>
+</div>
+<label>错误类型 / 教师备注</label><input id="note" placeholder="例如：疑问词错误、语序错误、时态错误……">
+<div class="row" style="margin-top:15px"><button onclick="saveScore()">保存本题成绩</button><button class="secondary" onclick="nextQuestion()">下一题 →</button></div>
+<p class="small" id="saved"></p>
+</section></main>
+<footer class="small">重要说明：当前文件是可在浏览器试用的前端演示版，包含录音/语音转写（若浏览器支持）、人工确认评分、学生记录和 CSV 导出。它尚未连接云端账号、跨设备数据库或 AI 评分 API，因此不能把自动转写等同于正式 AI 判分。正式上线需配置云端服务及密钥。</footer>
+<script>
+const qs=[
+["Unit 1",["了解她的职业","了解她是否结婚"],["What does she do?","Is she married?"]],
+["Unit 2",["Emma Green 最喜欢的植物","Emma Green 是否喜欢烹饪蔬菜"],["What is Emma Green's favourite plant?","Does Emma Green like cooking vegetables?"]],
+["Unit 3",["David 是否喜欢网购","David 多久网购一次"],["Does David like shopping online?","How often does David shop online?"]],
+["Unit 4",["Tim 的宠物机器狗有多重","Tim 是否会带宠物机器狗散步"],["How much does Tim's pet robot dog weigh?","Will Tim walk his pet robot dog?"]],
+["Unit 5",["Susan 是否和寄宿家庭一起生活","Susan 参观过哪些名胜古迹"],["Does Susan live with a host family?","What places of interest has Susan visited?"]],
+["Unit 6",["Jack 是否喜欢“乌鸦喝水”故事","Jack 觉得这个故事怎么样"],["Does Jack like the story The Crow and the Pitcher?","What does Jack think of the story?"]],
+["Unit 7",["是否可以改善记忆力","在校学生可以如何学习外语"],["Can we improve our memory?","How can students learn a foreign language at school?"]],
+["Unit 8",["Toby 之前接受过什么训练","火灾发生后 Winnie 是否仍然像以前一样活跃"],["What training did Toby receive before?","Is Winnie still as active as before after the fire?"]]
+];
+let students=JSON.parse(localStorage.getItem('sz_students')||'[]'), currentStudent=0, selectedScore=null, recorder=null, chunks=[], audioUrl=null, recognition=null, recording=false;
+function persist(){localStorage.setItem('sz_students',JSON.stringify(students));}
+function addStudent(){let n=document.getElementById('newStudent').value.trim();if(!n)return;students.push({name:n,marks:{},notes:{}});currentStudent=students.length-1;document.getElementById('newStudent').value='';persist();renderStudents();updateStats();}
+function renderStudents(){let el=document.getElementById('students');el.innerHTML='';students.forEach((s,i)=>{let d=document.createElement('div');d.className='student '+(i===currentStudent?'active':'');d.innerHTML='<span></span><span class="pill">档案</span>';d.firstChild.textContent=s.name;d.onclick=()=>{currentStudent=i;renderStudents();updateStats();loadMark()};el.appendChild(d)});}
+function idx(){return +document.getElementById('unit').value*2 + +document.getElementById('question').value}
+function renderQuestion(){let u=+document.getElementById('unit').value,q=+document.getElementById('question').value;document.getElementById('qmeta').textContent=qs[u][0]+' · 第 '+(q+1)+' 题';document.getElementById('prompt').textContent=qs[u][1][q];loadMark();}
+function loadMark(){selectedScore=null;document.querySelectorAll('.score').forEach(x=>x.classList.remove('selected'));let s=students[currentStudent];let k=idx();document.getElementById('transcript').value='';document.getElementById('note').value=s?.notes?.[k]||'';if(s&&s.marks&&s.marks[k]!==undefined)chooseScore(s.marks[k]);document.getElementById('saved').textContent='';}
+function chooseScore(v){selectedScore=v;document.querySelectorAll('.score').forEach(x=>x.classList.toggle('selected',+x.dataset.score===v));}
+function updateStats(){let s=students[currentStudent],vals=Object.values(s?.marks||{});document.getElementById('total').textContent=vals.reduce((a,b)=>a+Number(b),0).toFixed(1);document.getElementById('done').textContent=vals.length;}
+function saveScore(){if(currentStudent<0||!students[currentStudent]){alert('请先添加学生。');return}if(selectedScore===null){alert('请先选择分数。');return}let s=students[currentStudent],k=idx();s.marks[k]=selectedScore;s.notes[k]=document.getElementById('note').value;persist();updateStats();document.getElementById('saved').textContent='已保存：'+s.name+' · '+qs[Math.floor(k/2)][0]+' · '+selectedScore+' 分';}
+function nextQuestion(){let q=+document.getElementById('question').value,u=+document.getElementById('unit').value;if(q===0)document.getElementById('question').value='1';else{document.getElementById('question').value='0';document.getElementById('unit').value=String((u+1)%8)}renderQuestion();}
+async function startRec(){if(recording)return;chunks=[];try{let stream=await navigator.mediaDevices.getUserMedia({audio:true});recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>{let blob=new Blob(chunks,{type:'audio/webm'});if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=URL.createObjectURL(blob);stream.getTracks().forEach(t=>t.stop())};recorder.start();recording=true;document.getElementById('start').disabled=true;document.getElementById('stop').disabled=false;document.getElementById('recstatus').textContent='正在录音……回答结束后点击“结束录音”。';
+let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(SR){recognition=new SR();recognition.lang='en-US';recognition.continuous=true;recognition.interimResults=true;recognition.onresult=e=>{let text='';for(let i=0;i<e.results.length;i++)text+=e.results[i][0].transcript+(e.results[i].isFinal?' ':'');document.getElementById('transcript').value=text.trim()};recognition.onerror=()=>{};recognition.start()}else{document.getElementById('recstatus').textContent='录音已开始；当前浏览器不支持内置语音转写，可在下方手动输入识别结果。'}}
+catch(e){alert('无法访问麦克风。请检查浏览器权限，并使用 HTTPS 页面。');}}
+function stopRec(){if(!recording)return;if(recognition){try{recognition.stop()}catch(e){}}if(recorder&&recorder.state!=='inactive')recorder.stop();recording=false;document.getElementById('start').disabled=false;document.getElementById('stop').disabled=true;document.getElementById('recstatus').textContent='录音结束。请核对识别文字并选择评分。'}
+function playRec(){if(audioUrl){let a=new Audio(audioUrl);a.play()}else alert('请先完成一次录音。')}
+function exportCSV(){let rows=[['学生','题目','学生转写','得分','备注']];students.forEach(s=>{for(let k=0;k<16;k++)if(s.marks[k]!==undefined)rows.push([s.name,qs[Math.floor(k/2)][0]+' - '+qs[Math.floor(k/2)][1][k%2],'',s.marks[k],s.notes[k]||''])});let csv='\ufeff'+rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='英语提问训练成绩.csv';a.click();}
+let u=document.getElementById('unit'),q=document.getElementById('question');qs.forEach((x,i)=>u.add(new Option(x[0],i)));q.add(new Option('第1题',0));q.add(new Option('第2题',1));renderStudents();if(!students.length)currentStudent=-1;renderQuestion();updateStats();
+</script></body></html>
